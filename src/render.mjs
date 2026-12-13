@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { stat, lstat, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname, join, normalize, dirname } from 'node:path';
+import { extname, join, normalize, dirname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { analyze } from './analyze.mjs';
@@ -55,6 +55,7 @@ function startEncoder({ input, output, fps, width, height, start, duration, crf 
     '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', output];
   const ff = spawn('ffmpeg', args, { stdio: ['pipe', 'ignore', 'pipe'] });
   let err = '';
+  ff.stdin.on('error', () => {}); // write callbacks report EPIPE to the caller
   ff.stderr.on('data', (d) => (err += d));
   const done = new Promise((resolve, reject) => {
     ff.on('error', (e) => reject(e.code === 'ENOENT' ? new Error('ffmpeg not found on PATH') : e));
@@ -65,7 +66,29 @@ function startEncoder({ input, output, fps, width, height, start, duration, crf 
 }
 
 function write(stream, buf) {
-  return stream.write(buf) ? Promise.resolve() : new Promise((r) => stream.once('drain', r));
+  return new Promise((resolve, reject) => stream.write(buf, e => e ? reject(e) : resolve()));
+}
+
+async function requireDistinctPaths(opts) {
+  const seen = new Set();
+  for (const key of ['input', 'output', 'hashFrames']) {
+    const path = opts[key];
+    if (typeof path !== 'string') continue; // boolean hashFrames requests hashes in memory
+    const file = resolve(path);
+    let id;
+    try {
+      // Never publish through a symlink, including a dangling one that
+      // could become live when the video is renamed into place.
+      const st = await (key === 'input' ? stat : lstat)(file, { bigint: true });
+      if (key !== 'input' && !st.isFile()) throw Error('output and frame hashes must be regular files');
+      id = 'inode:' + st.dev + '/' + st.ino;
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+      id = join(await realpath(dirname(file)), basename(file));
+    }
+    if (seen.has(id)) throw Error('input, output and frame hashes must be distinct files');
+    seen.add(id);
+  }
 }
 
 /**
@@ -74,6 +97,7 @@ function write(stream, buf) {
  */
 export async function render(opts) {
   const o = { ...DEFAULTS, ...opts };
+  await requireDistinctPaths(o);
   const t0 = Date.now();
   const { samples, sampleRate } = await decodeAudio(o.input, { start: o.start, duration: o.duration });
   const duration = samples.length / sampleRate;
@@ -81,12 +105,12 @@ export async function render(opts) {
   const frames = drive(analyze(samples, sampleRate), { fps: o.fps, frameCount, audioReactivity: o.audioReactivity });
 
   const { server, url } = await serveScene();
-  const browser = await chromium.launch({
-    executablePath: o.browserPath || process.env.VGR_BROWSER || undefined,
-    args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', ...(o.software ? ['--use-angle=swiftshader'] : [])],
-  });
-  let encoder;
+  let encoder, browser, scratch;
   try {
+    browser = await chromium.launch({
+      executablePath: o.browserPath || process.env.VGR_BROWSER || undefined,
+      args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', ...(o.software ? ['--use-angle=swiftshader'] : [])],
+    });
     const page = await browser.newPage({ viewport: { width: Math.min(o.width, 4096), height: Math.min(o.height, 4096) } });
     const pageErrors = [];
     page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -98,7 +122,11 @@ export async function render(opts) {
       dispersion: o.dispersion, particleSize: o.particleSize, flowSpeed: o.flowSpeed, audioReactivity: o.audioReactivity,
       palette: paletteOf(o.preset), sky: o.sky, trails: o.trails,
     });
-    encoder = startEncoder({ input: o.input, output: o.output, fps: o.fps, width: o.width, height: o.height, start: o.start, duration, crf: o.crf });
+    // Encode beside the destination and publish only a complete result.
+    const output = resolve(o.output);
+    scratch = await mkdtemp(join(dirname(output), '.vgr-'));
+    const temp = join(scratch, 'render.mp4');
+    encoder = startEncoder({ input: o.input, output: temp, fps: o.fps, width: o.width, height: o.height, start: o.start, duration, crf: o.crf });
     const hashes = [];
     for (let i = 0; i < frames.length; i++) {
       const rgba = Buffer.from(await page.evaluate((f) => window.vgr.frame(f), frames[i]), 'base64');
@@ -113,12 +141,17 @@ export async function render(opts) {
     encoder.ff.stdin.end();
     await encoder.done;
     if (pageErrors.length) throw new Error(`scene errors: ${pageErrors.join(' | ')}`);
+    await rename(temp, output);
     return { frames: frames.length, duration, gpu, seconds: (Date.now() - t0) / 1000, hashes };
   } catch (e) {
-    encoder?.ff.kill('SIGKILL');
+    if (encoder) {
+      encoder.ff.kill('SIGKILL');
+      await encoder.done.catch(() => {});
+    }
     throw e;
   } finally {
-    await browser.close();
     server.close();
+    try { await browser?.close(); }
+    finally { if (scratch) await rm(scratch, {recursive:true, force:true}); }
   }
 }
