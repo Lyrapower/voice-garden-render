@@ -1,8 +1,10 @@
-# voice-garden-render — turn any song into a particle music video
+# Voice Garden Render
 
-One command: audio in, MP4 out. Rendered offline frame by frame, so there are no dropped frames however long the track, and the same input always gives the same video. If it saves you an afternoon in a video editor, a ⭐ helps other people find it.
+**One audio file, two cuts.** Render a landscape video or a vertical clip offline, frame by frame.
 
-![A turning spiral of 100,000 particles over a night sky, reacting to a dream-trance track](docs/demo.gif)
+[**Watch the 12-second landscape demo**](docs/demo-landscape.mp4) · [**See the vertical sunset version**](docs/demo-vertical.mp4) · [Explore the live visualizer](https://lyrapower.github.io/voice-garden/)
+
+[![Particle spiral over a night sky](docs/demo.gif)](docs/demo-landscape.mp4)
 
 **Also an agent skill.** `npx skills add Lyrapower/voice-garden-render`, then ask Claude Code (or another agent that reads `SKILL.md`) for "a music video for this song, sunset colours, vertical". The skill picks the palette and size from what you say, renders, and checks the file before handing it over: [`skills/voice-garden-render/SKILL.md`](skills/voice-garden-render/SKILL.md).
 
@@ -12,9 +14,8 @@ npm install && npx playwright-core install chromium
 npx voice-garden-render examples/demo.m4a -o demo.mp4
 ```
 
-Needs Node.js 20+ and [FFmpeg](https://ffmpeg.org/download.html) on your `PATH`. Both example tracks are generated from code and CC0: `examples/demo.m4a` (24 s synth, [`examples/make-demo-audio.mjs`](examples/make-demo-audio.mjs)) and `examples/dream-trance.mp3` (28 s, from Voice Garden's [`scripts/make-demo-track.py`](https://github.com/Lyrapower/voice-garden/blob/main/scripts/make-demo-track.py)), which the demo media below use.
+Needs Node.js 20+ and [FFmpeg](https://ffmpeg.org/download.html) on your `PATH`. Both example tracks are generated from code and CC0: `examples/demo.m4a` (24 s synth, [`examples/make-demo-audio.mjs`](examples/make-demo-audio.mjs)) and `examples/dream-trance.mp3` (28 s, from Voice Garden's [`scripts/make-demo-track.py`](https://github.com/Lyrapower/voice-garden/blob/main/scripts/make-demo-track.py)), which the demo media above use.
 
-[▶ Watch the 12-second demo with sound](docs/demo-landscape.mp4) · [vertical version, `--palette sunset`](docs/demo-vertical.mp4)
 
 ## Why
 
