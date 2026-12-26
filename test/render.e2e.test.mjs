@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { isBlank, render } from '../src/render.mjs';
 
@@ -30,6 +31,26 @@ describe('render (end to end)', { timeout: 300_000 }, () => {
     expect(v).toMatchObject({ codec_name: 'h264', width: 128, height: 72 });
     expect(au.codec_name).toBe('aac');
     expect(Math.abs(Number(v.duration) - 1)).toBeLessThan(0.15);
+  });
+
+  it('runs the checkout CLI from an unrelated directory without npm resolution', () => {
+    const cli = fileURLToPath(new URL('../bin/cli.mjs', import.meta.url));
+    const out = join(dir, 'cli.mp4');
+    execFileSync(process.execPath, [cli, 'tone.wav', '-o', 'cli.mp4',
+      '--size', '320x180', '--fps', '12', '--particles', '2000', '--duration', '1', '--software'], {
+      cwd: dir,
+      env: { ...process.env, npm_config_offline: 'true', npm_config_registry: 'http://127.0.0.1:9' },
+      timeout: 120_000,
+    });
+    const streams = probe(out);
+    const video = streams.find((x) => x.codec_type === 'video');
+    expect(video).toMatchObject({ codec_name: 'h264', width: 320, height: 180 });
+    expect(streams.find((x) => x.codec_type === 'audio')?.codec_name).toBe('aac');
+    expect(Math.abs(Number(video.duration) - 1)).toBeLessThan(0.15);
+    const frame = execFileSync('ffmpeg', ['-v', 'error', '-ss', '0.5', '-i', out,
+      '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
+    expect(frame.length).toBe(320 * 180 * 3);
+    expect(new Set(frame).size).toBeGreaterThan(16);
   });
 
   it('fails with a clear message for a missing input instead of writing an empty video', async () => {
