@@ -10,9 +10,11 @@
 
 ```bash
 git clone https://github.com/Lyrapower/voice-garden-render && cd voice-garden-render
-npm install && npx playwright-core install chromium
-npx voice-garden-render examples/demo.m4a -o demo.mp4
+npm ci && npx playwright-core install chromium
+node ./bin/cli.mjs examples/demo.m4a -o demo.mp4
 ```
+
+The setup step downloads dependencies and Chromium; after setup, the renderer runs locally without an npm package lookup. Run the commands below from the checkout, or use an absolute path to its `bin/cli.mjs` from another folder.
 
 Needs Node.js 20+ and [FFmpeg](https://ffmpeg.org/download.html) on your `PATH`. Both example tracks are generated from code and CC0: `examples/demo.m4a` (24 s synth, [`examples/make-demo-audio.mjs`](examples/make-demo-audio.mjs)) and `examples/dream-trance.mp3` (28 s, from Voice Garden's [`scripts/make-demo-track.py`](https://github.com/Lyrapower/voice-garden/blob/main/scripts/make-demo-track.py)), which the demo media above use.
 
@@ -52,14 +54,14 @@ Usage: voice-garden-render <audio> [options]
       --hash-frames <json> write the sha256 of every frame to a JSON file
 ```
 
-Examples:
+Examples (from the checkout):
 
 ```bash
-npx voice-garden-render song.mp3                                   # song.mp4, 1280x720 at 30 fps
-npx voice-garden-render song.mp3 --size 1080x1920 --fps 30 -o reel.mp4
-npx voice-garden-render podcast.wav --start 60 --duration 30 --particles 50000
-npx voice-garden-render song.mp3 --palette ember --trails 0 --no-sky
-npx voice-garden-render song.mp3 --palette "#0b132b,#3a506b,#5bc0be,#f8f9fa"
+node ./bin/cli.mjs song.mp3                                   # song.mp4, 1280x720 at 30 fps
+node ./bin/cli.mjs song.mp3 --size 1080x1920 --fps 30 -o reel.mp4
+node ./bin/cli.mjs podcast.wav --start 60 --duration 30 --particles 50000
+node ./bin/cli.mjs song.mp3 --palette ember --trails 0 --no-sky
+node ./bin/cli.mjs song.mp3 --palette "#0b132b,#3a506b,#5bc0be,#f8f9fa"
 ```
 
 **Speed** depends on the GPU. With no GPU (software WebGL in a 2-core cloud container, trails and sky on, 100k particles) it runs at about 2.9 s per frame at 640x360 and 2.7 s per frame at 960x540. A machine with a GPU is much faster; numbers from real hardware are welcome in an issue.
