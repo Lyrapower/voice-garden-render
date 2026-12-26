@@ -22,10 +22,11 @@ Then get the renderer, from inside the folder where the video should end up or a
 
 ```bash
 git clone --depth 1 https://github.com/Lyrapower/voice-garden-render
-cd voice-garden-render && npm install && npx playwright-core install chromium
+cd voice-garden-render && npm ci && npx playwright-core install chromium
+pwd -P  # record this absolute checkout path
 ```
 
-If Chromium is already installed elsewhere, skip the last step and set `VGR_BROWSER=/path/to/chromium`.
+If Chromium is already installed elsewhere, skip the Chromium installation and set `VGR_BROWSER=/path/to/chromium`. Installing the skill alone does not install the renderer, browser or FFmpeg. Setup needs network access; the render step uses the prepared checkout locally.
 
 ## 2. Pick the settings from what the person said
 
@@ -56,8 +57,11 @@ They can also give four colours, rim to core: `--palette "#1a2985,#1fc7f2,#eb1fb
 ## 3. Render
 
 ```bash
-npx voice-garden-render "<path/to/song.mp3>" -o "<name>.mp4" --palette <palette> --size <WxH> [--start S --duration D]
+RENDERER_DIR="/absolute/path/to/voice-garden-render"  # replace with the recorded checkout path
+node "$RENDERER_DIR/bin/cli.mjs" "/absolute/path/to/song.mp3" -o "/absolute/path/to/output.mp4" --palette deep-space --size 1280x720
 ```
+
+Substitute the chosen palette, size, input and output; add `--start S --duration D` for a clip. This command works from any working directory after setup.
 
 Tell the person roughly how long it will take before starting:
 
